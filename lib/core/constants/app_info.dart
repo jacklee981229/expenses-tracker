@@ -1,7 +1,7 @@
 /// Shown in Settings > About. Keep in sync with `version:` in pubspec.yaml
 /// (test/app_version_test.dart checks it).
-const String kAppVersion = '0.2.0';
-const String kAppBuildNumber = '3';
+const String kAppVersion = '0.2.1';
+const String kAppBuildNumber = '4';
 
 /// The SQLite file in the app documents directory (included in iOS backups).
 const String kDatabaseFileName = 'expenses.sqlite';

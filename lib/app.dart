@@ -115,6 +115,9 @@ class _RootShellState extends ConsumerState<RootShell> {
   /// The Back Tap shortcut copied a screenshot and opened the scan link:
   /// show the ledger and an add sheet that fills from the clipboard picture.
   void _scanClipboard() {
+    // A new double-tap replaces whatever is open (a sheet left behind by a
+    // refused paste, say), or the old sheet waits under the new one.
+    Navigator.of(context).popUntil((route) => route.isFirst);
     ref.read(rootTabProvider.notifier).select(RootTabNotifier.ledger);
     showAddExpenseSheet(
       context,

@@ -1,3 +1,6 @@
+## 0.2.1 — 2026-12-07
+- A new double-tap closes an add sheet left open, so no sheet waits behind the new one.
+
 ## 0.2.0 — 2026-11-22
 - The first launch offers a picture guide to setting up the double-tap scan; it stays in Settings › Double-tap setup.
 - Scanning reads the clipboard once the app is in front.
