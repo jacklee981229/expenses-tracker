@@ -176,7 +176,8 @@ These are correctness issues, not style preferences.
 Unit tests are required for, and only for:
 
 - `core/utils/money.dart` — parsing, formatting, rounding
-- `core/utils/date_utils.dart` — period boundaries, week start, month lengths
+- `core/utils/date_utils.dart` — period boundaries, week start, month
+  lengths, an expense's moment after an edit
 - `data/services/recurring_generator.dart` — catch-up correctness, idempotency,
   day-of-month clamping
 - `AnalysisDao` aggregation queries against an in-memory database
@@ -185,7 +186,8 @@ Unit tests are required for, and only for:
 - `core/utils/duplicate_check.dart` — the duplicate warning
 - `core/utils/insights.dart` — the Analysis summary line
 - `core/utils/report.dart` — the Analysis report's figures
-- `core/utils/receipt_parser.dart` — reading a screenshot's amount, shop, date
+- `core/utils/receipt_parser.dart` — reading a screenshot's amount, shop, date,
+  time
 - `core/utils/claude_receipt.dart` and `data/services/claude_api.dart` —
   Claude's reply, merging it with the phone's reading, every failure falling
   back

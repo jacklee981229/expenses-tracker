@@ -236,6 +236,10 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
             today: today,
             onChanged: controller.setDate,
           ),
+          time: switch (state.time) {
+            final time? => TimeChip(time: time, onChanged: controller.setTime),
+            null => null,
+          },
           note: EntryNoteField(
             controller: _note,
             focusNode: _noteFocus,

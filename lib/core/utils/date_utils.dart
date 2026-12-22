@@ -7,6 +7,9 @@ import 'package:intl/intl.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
+/// A time of day, 24-hour.
+typedef ClockTime = ({int hour, int minute});
+
 /// `'YYYY-MM-DD'` in device local time.
 String toLocalDateString(DateTime dt) {
   final local = dt.toLocal();
@@ -28,6 +31,29 @@ DateTime parseLocalDate(String localDate) {
 DateTime dateOnly(DateTime dt) {
   final local = dt.toLocal();
   return DateTime(local.year, local.month, local.day);
+}
+
+/// [dt]'s local time of day.
+ClockTime clockOf(DateTime dt) {
+  final local = dt.toLocal();
+  return (hour: local.hour, minute: local.minute);
+}
+
+/// When an expense on [day] at [time] happened. [base] is its time so far
+/// (now for a new one): it fills in for no [time], and for the same minute it
+/// keeps its seconds, so an untouched edit doesn't reorder the day.
+DateTime expenseMoment(DateTime day, ClockTime? time, DateTime base) {
+  final same = time == null || time == clockOf(base);
+  if (same && dateOnly(base) == day) return base;
+  final clock = time ?? clockOf(base);
+  return DateTime(
+    day.year,
+    day.month,
+    day.day,
+    clock.hour,
+    clock.minute,
+    same ? base.toLocal().second : 0,
+  );
 }
 
 /// Inclusive bounds of the week containing [anchor]. [firstDayOfWeek] is an

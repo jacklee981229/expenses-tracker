@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:expense_tracker/core/utils/claude_receipt.dart';
+import 'package:expense_tracker/core/utils/date_utils.dart';
 import 'package:expense_tracker/core/utils/receipt_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,6 +25,7 @@ const Map<String, Object?> fullAnswer = {
   'amount_sen': 1160,
   'merchant': 'Ayam Goreng Corner',
   'date': '2026-11-06',
+  'time': '13:05',
   'delivery': true,
 };
 
@@ -31,17 +33,19 @@ final ReceiptReading onPhone = (
   amountMinor: 1460,
   shop: 'Ayam Goreng Corner - Mid Valley',
   date: DateTime(2026, 11, 5),
+  time: (hour: 9, minute: 30),
   delivery: false,
   labels: const {'order details', 'take from'},
 );
 
 void main() {
   group('parseClaudeReply', () {
-    test('reads amount in sen, merchant, date and delivery', () {
+    test('reads amount in sen, merchant, date, time and delivery', () {
       final reading = parseClaudeReply(reply(fullAnswer))!;
       expect(reading.amountMinor, 1160);
       expect(reading.shop, 'Ayam Goreng Corner');
       expect(reading.date, DateTime(2026, 11, 6));
+      expect(reading.time, (hour: 13, minute: 5));
       expect(reading.delivery, isTrue);
     });
 
@@ -51,13 +55,25 @@ void main() {
           'amount_sen': null,
           'merchant': null,
           'date': null,
+          'time': null,
           'delivery': false,
         }),
       )!;
       expect(reading.amountMinor, isNull);
       expect(reading.shop, isNull);
       expect(reading.date, isNull);
+      expect(reading.time, isNull);
       expect(reading.delivery, isFalse);
+    });
+
+    test('drops a bad time', () {
+      for (final time in ['24:00', '13:60', '1:05 PM', 'noon']) {
+        expect(
+          parseClaudeReply(reply({...fullAnswer, 'time': time}))!.time,
+          isNull,
+          reason: time,
+        );
+      }
     });
 
     test('drops a zero or negative amount, a blank merchant, a bad date', () {
@@ -149,11 +165,13 @@ void main() {
         amountMinor: 1160,
         shop: 'Ayam Goreng Corner',
         date: DateTime(2026, 11, 6),
+        time: (hour: 13, minute: 5),
         delivery: true,
       ));
       expect(merged.amountMinor, 1160);
       expect(merged.shop, 'Ayam Goreng Corner');
       expect(merged.date, DateTime(2026, 11, 6));
+      expect(merged.time, (hour: 13, minute: 5));
       expect(merged.delivery, isTrue);
       expect(merged.labels, onPhone.labels);
     });
@@ -163,12 +181,26 @@ void main() {
         amountMinor: null,
         shop: null,
         date: null,
+        time: null,
         delivery: false,
       ));
       expect(merged.amountMinor, 1460);
       expect(merged.shop, onPhone.shop);
       expect(merged.date, onPhone.date);
+      expect(merged.time, onPhone.time);
       expect(merged.delivery, isFalse);
+    });
+
+    test("the phone's time stays only with the day it was read with", () {
+      ClockTime? timeWith(DateTime? date) => mergeReadings(onPhone, (
+        amountMinor: null,
+        shop: null,
+        date: date,
+        time: null,
+        delivery: false,
+      )).time;
+      expect(timeWith(onPhone.date), onPhone.time);
+      expect(timeWith(DateTime(2026, 11, 3)), isNull);
     });
 
     test('no Claude reading is the phone reading as it is', () {

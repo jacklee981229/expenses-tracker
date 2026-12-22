@@ -32,6 +32,7 @@ class AddExpenseState {
     required this.categoryId,
     required this.note,
     required this.date,
+    this.time,
     this.editing,
     this.replaceOnInput = false,
     this.saving = false,
@@ -46,6 +47,10 @@ class AddExpenseState {
 
   /// Local midnight of the chosen day.
   final DateTime date;
+
+  /// An edited expense's time of day, or the one a screenshot gave; null
+  /// means the time of saving.
+  final ClockTime? time;
   final Expense? editing;
 
   /// When editing, the first digit typed replaces the prefilled amount.
@@ -75,6 +80,7 @@ class AddExpenseState {
     String? categoryId,
     String? note,
     DateTime? date,
+    ClockTime? Function()? time,
     bool? replaceOnInput,
     bool? saving,
     bool? categoryTapped,
@@ -85,6 +91,7 @@ class AddExpenseState {
       categoryId: categoryId ?? this.categoryId,
       note: note ?? this.note,
       date: date ?? this.date,
+      time: time == null ? this.time : time(),
       editing: editing,
       replaceOnInput: replaceOnInput ?? this.replaceOnInput,
       saving: saving ?? this.saving,
@@ -126,6 +133,7 @@ class AddExpenseController
         categoryId: editing.categoryId,
         note: editing.note ?? '',
         date: parseLocalDate(editing.localDate),
+        time: clockOf(DateTime.fromMillisecondsSinceEpoch(editing.occurredAt)),
         editing: editing,
         replaceOnInput: true,
       );
@@ -231,13 +239,16 @@ class AddExpenseController
 
   void setDate(DateTime date) => state = state.copyWith(date: dateOnly(date));
 
+  void setTime(ClockTime time) => state = state.copyWith(time: () => time);
+
   /// Fills the sheet from a read screenshot, replacing what was there: the
-  /// amount (the next key typed replaces it), the date (today when none was
-  /// found or it is in the future) and the shop as the note; what was not
-  /// found is cleared. When Jack gave the same shop at the same amount a
-  /// note of his own before, that note goes in instead; otherwise a kind of
-  /// page he named before puts its name in front (`Food App - Kedai Ali`,
-  /// or the name alone without a shop). A delivery goes to
+  /// amount (the next key typed replaces it), the date and time (today and the
+  /// time of saving when none was found or it is in the future) and the shop
+  /// as the note; what was not found is cleared. When Jack gave the same shop
+  /// at the same amount a note of his own before, that note goes in instead;
+  /// otherwise a kind of page he named before puts its name in front
+  /// (`Food App - Kedai Ali`, or the name alone without a shop). A delivery
+  /// goes to
   /// [deliveryCategoryId]; otherwise the note picks its category as a typed
   /// note does.
   Future<void> applyReading(
@@ -245,12 +256,12 @@ class AddExpenseController
     String? deliveryCategoryId,
   }) async {
     final amount = reading.amountMinor;
-    final date = reading.date;
-    final today = ref.read(todayProvider);
+    final when = readingMoment(reading, DateTime.now());
     state = state.copyWith(
       expression: amount == null ? '' : formatMinor(amount, grouping: false),
       replaceOnInput: amount != null,
-      date: date == null || date.isAfter(today) ? today : dateOnly(date),
+      date: when.date,
+      time: () => when.time,
     );
     final shop = reading.shop;
     final learned = shop == null || amount == null
@@ -311,7 +322,12 @@ class AddExpenseController
       state = state.copyWith(saving: false);
     }
     if (addAnother) {
-      state = state.copyWith(expression: '', note: '', noteTyped: false);
+      state = state.copyWith(
+        expression: '',
+        note: '',
+        noteTyped: false,
+        time: () => null,
+      );
     }
     return true;
   }
@@ -347,26 +363,14 @@ class AddExpenseController
     }
   }
 
-  /// The chosen day at the current time of day. An edit keeps its original
-  /// time, and its original timestamp when the day did not change.
   DateTime _occurredAt() {
-    final date = state.date;
     final editing = state.editing;
-    final DateTime time;
-    if (editing != null) {
-      final original = DateTime.fromMillisecondsSinceEpoch(editing.occurredAt);
-      if (dateOnly(original) == date) return original;
-      time = original;
-    } else {
-      time = DateTime.now();
-    }
-    return DateTime(
-      date.year,
-      date.month,
-      date.day,
-      time.hour,
-      time.minute,
-      time.second,
+    return expenseMoment(
+      state.date,
+      state.time,
+      editing == null
+          ? DateTime.now()
+          : DateTime.fromMillisecondsSinceEpoch(editing.occurredAt),
     );
   }
 }

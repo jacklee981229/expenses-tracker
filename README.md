@@ -24,8 +24,8 @@ Back Tap logging on the iPhone (set up once):
    Clipboard, Open URLs `expenses://app/scan`.
 2. Settings › Accessibility › Touch › Back Tap › Double Tap › that shortcut.
 3. Double-tap the back of the phone on a receipt or order screen: the app
-   opens with the amount, shop and date filled in. Check them and tap Save.
-   The first time, allow the app to paste from Shortcuts.
+   opens with the amount, shop, date and time filled in. Check them and tap
+   Save. The first time, allow the app to paste from Shortcuts.
 
 The app shows these steps itself as a picture guide: on the first launch,
 and any time from Settings › Double-tap setup.

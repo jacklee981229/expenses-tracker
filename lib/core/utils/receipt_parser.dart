@@ -1,3 +1,4 @@
+import 'date_utils.dart';
 import 'money.dart';
 
 /// One line of text read from a picture, with where it sits (pixels, top
@@ -12,6 +13,7 @@ typedef ReceiptReading = ({
   int? amountMinor,
   String? shop,
   DateTime? date,
+  ClockTime? time,
   bool delivery,
   Set<String> labels,
 });
@@ -83,8 +85,28 @@ final RegExp _numericDate = RegExp(r'\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b');
 // `2026-10-24`
 final RegExp _isoDate = RegExp(r'\b(\d{4})-(\d{2})-(\d{2})\b');
 
+// `13:05`, `14:50:38`, `1:05 PM`; not the offset in `GMT+08:00`.
+final RegExp _time = RegExp(
+  r'(?<![\d:+])(\d{1,2}):\s?(\d{2})(?::\d{2})?(?!\d)(?:\s*([ap])\.?m\b)?',
+  caseSensitive: false,
+);
+
+// The label of when it was paid or ordered: `Time`, `Order Time`,
+// `Date & Time`. A `Delivery time` is not one.
+final RegExp _timeLabel = RegExp(
+  r'^((order|transaction|payment|paid)\s+|date\s*(&|/|and)\s*)?time'
+  r'\s*(:|\d|$)',
+  caseSensitive: false,
+);
+
+// A row about when the order comes, not when it was made.
+final RegExp _arrival = RegExp(
+  r'\b(deliver\w*|arriv\w*|estimated|eta)\b',
+  caseSensitive: false,
+);
+
 /// Reads a payment or order screenshot's [lines]: the amount paid, the shop,
-/// the date, and whether it was a delivery (it has a delivery fee).
+/// the date and time, and whether it was a delivery (it has a delivery fee).
 ///
 /// The amount is the one beside a total label (the lowest such, since a
 /// final total sits under subtotals). Without a label, it is the topmost
@@ -94,12 +116,16 @@ final RegExp _isoDate = RegExp(r'\b(\d{4})-(\d{2})-(\d{2})\b');
 /// paid last.
 /// The shop is the line under (or after) a label such as `Take from` or
 /// `Paid to`.
+/// The time is the one printed with the date or a time label, so never the
+/// phone's own clock at the top or a delivery estimate.
 ReceiptReading parseReceipt(List<ReadLine> lines) {
   final sorted = [...lines]..sort((a, b) => a.top.compareTo(b.top));
+  final when = _when(sorted);
   return (
     amountMinor: _amount(sorted),
     shop: _shop(sorted),
-    date: _date(sorted),
+    date: when.date,
+    time: when.time,
     delivery: sorted.any((line) => _delivery.hasMatch(line.text)),
     labels: _labels(sorted),
   );
@@ -199,13 +225,16 @@ int? _rowAmount(List<ReadLine> lines, ReadLine label) {
 
 /// The lines on [label]'s row, to its right: a value laid out beside its
 /// label (`Merchant      Kedai Runcit`).
-Iterable<ReadLine> _rightOf(List<ReadLine> lines, ReadLine label) {
+Iterable<ReadLine> _rightOf(List<ReadLine> lines, ReadLine label) =>
+    _rowOf(lines, label).where((line) => line.left > label.left);
+
+/// The other lines on [label]'s row, on either side.
+Iterable<ReadLine> _rowOf(List<ReadLine> lines, ReadLine label) {
   final middle = (label.top + label.bottom) / 2;
   final reach = (label.bottom - label.top) / 2;
   return lines.where(
     (line) =>
         !identical(line, label) &&
-        line.left > label.left &&
         ((line.top + line.bottom) / 2 - middle).abs() <= reach,
   );
 }
@@ -263,12 +292,67 @@ const int _phoneDigits = 7;
 /// longer line is a sentence.
 const int _branchShopMaxWords = 8;
 
-DateTime? _date(List<ReadLine> lines) {
+/// When it was paid or ordered: the row of a time label first, then the
+/// topmost date with the time on its row. A delivery's date is the last
+/// resort, without its time.
+({DateTime? date, ClockTime? time}) _when(List<ReadLine> lines) {
+  DateTime? date;
+  DateTime? deliveryDate;
+  ClockTime? dateTime;
   for (final line in lines) {
-    final date = _dateIn(line.text);
-    if (date != null) return date;
+    final own = _dateIn(line.text);
+    if (own == null) continue;
+    final row = [line, ..._rowOf(lines, line)];
+    if (row.any((part) => _arrival.hasMatch(part.text))) {
+      deliveryDate ??= own;
+    } else {
+      date = own;
+      dateTime = _firstIn(row, _timeIn);
+      break;
+    }
   }
-  return null;
+  for (final line in lines) {
+    if (!_timeLabel.hasMatch(line.text.trim())) continue;
+    final row = [line, ..._rightOf(lines, line)];
+    final time = _firstIn(row, _timeIn);
+    if (time == null) continue;
+    return (date: _firstIn(row, _dateIn) ?? date ?? deliveryDate, time: time);
+  }
+  return (date: date ?? deliveryDate, time: dateTime);
+}
+
+T? _firstIn<T extends Object>(List<ReadLine> lines, T? Function(String) read) =>
+    lines.map((line) => read(line.text)).nonNulls.firstOrNull;
+
+/// The one time in [text]; two are a range, such as a delivery slot.
+ClockTime? _timeIn(String text) {
+  final matches = _time.allMatches(text).toList();
+  if (matches.length != 1) return null;
+  final match = matches.single;
+  var hour = int.parse(match.group(1)!);
+  final minute = int.parse(match.group(2)!);
+  final half = match.group(3)?.toLowerCase();
+  if (half != null) {
+    if (hour < 1 || hour > 12) return null;
+    hour = hour % 12 + (half == 'p' ? 12 : 0);
+  }
+  return hour > 23 || minute > 59 ? null : (hour: hour, minute: minute);
+}
+
+/// The day and time [reading] gives an expense saved at [now]: today when it
+/// has no date or a future one, and a null time (use the current one) when it
+/// has none or that would still be to come.
+({DateTime date, ClockTime? time}) readingMoment(
+  ReceiptReading reading,
+  DateTime now,
+) {
+  final today = dateOnly(now);
+  final read = reading.date;
+  if (read != null && read.isAfter(today)) return (date: today, time: null);
+  final date = read == null ? today : dateOnly(read);
+  final time = reading.time;
+  final toCome = time != null && expenseMoment(date, time, now).isAfter(now);
+  return (date: date, time: toCome ? null : time);
 }
 
 DateTime? _dateIn(String text) {

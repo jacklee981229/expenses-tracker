@@ -32,6 +32,7 @@ abstract final class AppStrings {
   static const String today = 'Today';
   static const String yesterday = 'Yesterday';
   static const String chooseDate = 'Choose date';
+  static const String chooseTime = 'Choose time';
   static const String chooseMonth = 'Choose month';
 
   /// Indexed by ISO weekday - 1 (Monday first).

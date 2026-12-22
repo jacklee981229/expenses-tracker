@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'date_utils.dart';
 import 'receipt_parser.dart';
 
 /// What Claude read from a screenshot; null fields it could not find.
@@ -8,6 +9,7 @@ typedef ClaudeReading = ({
   int? amountMinor,
   String? shop,
   DateTime? date,
+  ClockTime? time,
   bool delivery,
 });
 
@@ -68,6 +70,13 @@ final Map<String, Object> kReceiptSchema = {
       'format': 'date',
       'description': 'The date of the payment or order.',
     }),
+    'time': _nullable({
+      'type': 'string',
+      'description':
+          'The time of the payment or order as printed on the page, 24-hour '
+          'HH:MM. Never the clock in the status bar at the top of the '
+          'phone, and never a delivery or arrival time.',
+    }),
     'delivery': {
       'type': 'boolean',
       'description':
@@ -75,7 +84,7 @@ final Map<String, Object> kReceiptSchema = {
           '(a delivery fee, a deliver-to address, or delivery tracking).',
     },
   },
-  'required': ['amount_sen', 'merchant', 'date', 'delivery'],
+  'required': ['amount_sen', 'merchant', 'date', 'time', 'delivery'],
   'additionalProperties': false,
 };
 
@@ -95,10 +104,12 @@ ClaudeReading? parseClaudeReply(Map<String, dynamic> body) {
   final amount = decoded['amount_sen'];
   final shop = decoded['merchant'];
   final date = decoded['date'];
+  final time = decoded['time'];
   return (
     amountMinor: amount is int && amount > 0 ? amount : null,
     shop: shop is String && shop.trim().isNotEmpty ? shop.trim() : null,
     date: date is String ? _date(date) : null,
+    time: time is String ? _time(time) : null,
     delivery: decoded['delivery'] == true,
   );
 }
@@ -133,15 +144,30 @@ DateTime? _date(String text) {
   return date;
 }
 
+// `13:05` only.
+ClockTime? _time(String text) {
+  final match = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(text);
+  if (match == null) return null;
+  final hour = int.parse(match[1]!);
+  final minute = int.parse(match[2]!);
+  return hour > 23 || minute > 59 ? null : (hour: hour, minute: minute);
+}
+
 /// The phone's [reading] with Claude's figures in place of its own where
 /// Claude found them. The page labels stay the phone's: learned kinds of
 /// page match on them.
 ReceiptReading mergeReadings(ReceiptReading reading, ClaudeReading? claude) {
   if (claude == null) return reading;
+  // On another day, the phone's time belongs to something else on the page.
+  final sameDay =
+      claude.date == null ||
+      reading.date == null ||
+      claude.date == reading.date;
   return (
     amountMinor: claude.amountMinor ?? reading.amountMinor,
     shop: claude.shop ?? reading.shop,
     date: claude.date ?? reading.date,
+    time: claude.time ?? (sameDay ? reading.time : null),
     delivery: claude.delivery,
     labels: reading.labels,
   );

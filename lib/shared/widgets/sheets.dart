@@ -7,9 +7,9 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text_styles.dart';
 import 'pill_chip.dart';
 
-/// A Cupertino date (or month/year) wheel in a bottom popup with Cancel and
-/// Done. Each of [shortcuts] is a `(label, date)` chip above the wheel that
-/// picks its date in one tap. Returns null when cancelled.
+/// A Cupertino date (or month/year, or 24-hour time) wheel in a bottom popup
+/// with Cancel and Done. Each of [shortcuts] is a `(label, date)` chip above
+/// the wheel that picks its date in one tap. Returns null when cancelled.
 Future<DateTime?> showDatePickerSheet(
   BuildContext context, {
   required DateTime initial,
@@ -34,6 +34,7 @@ Future<DateTime?> showDatePickerSheet(
       ],
       child: CupertinoDatePicker(
         mode: mode,
+        use24hFormat: true,
         initialDateTime: initial,
         minimumDate: minimum,
         maximumDate: maximum,

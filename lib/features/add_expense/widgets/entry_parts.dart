@@ -75,13 +75,15 @@ class EntrySheetHeader extends StatelessWidget {
 }
 
 /// The amount box: the amount, then under a dashed line the date pill
-/// beside the note field, then [history] (the note chips) when given.
+/// (and [time], when given) beside the note field, then [history] (the note
+/// chips) when given.
 class AmountBox extends StatelessWidget {
   const AmountBox({
     super.key,
     required this.amount,
     required this.date,
     required this.note,
+    this.time,
     this.history,
     this.reading = false,
     this.overlay,
@@ -97,12 +99,14 @@ class AmountBox extends StatelessWidget {
   final Widget? overlay;
   final Widget amount;
   final Widget date;
+  final Widget? time;
   final Widget note;
   final Widget? history;
 
   @override
   Widget build(BuildContext context) {
     final onHero = context.colors.onHero;
+    final time = this.time;
     final history = this.history;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -134,6 +138,10 @@ class AmountBox extends StatelessWidget {
             Row(
               children: [
                 date,
+                if (time != null) ...[
+                  const SizedBox(width: AppSpacing.xxs + 2),
+                  time,
+                ],
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: _Blurred(blurred: reading, child: note),

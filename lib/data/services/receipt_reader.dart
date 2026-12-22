@@ -15,8 +15,8 @@ import 'claude_api.dart';
 import 'claude_key_store.dart';
 
 /// Reads an expense from a screenshot: the text is recognised on the phone
-/// and [parseReceipt] picks out the amount, shop and date. With a Claude API
-/// key set, Claude reads the picture at the same time and its figures win.
+/// and [parseReceipt] picks out the amount, shop, date and time. With a Claude
+/// API key set, Claude reads the picture at the same time and its figures win.
 class ReceiptReader {
   const ReceiptReader({required ClaudeApi claude, required ClaudeKeyStore keys})
     : _claude = claude,
@@ -132,6 +132,7 @@ const ReceiptReading _nothing = (
   amountMinor: null,
   shop: null,
   date: null,
+  time: null,
   delivery: false,
   labels: <String>{},
 );

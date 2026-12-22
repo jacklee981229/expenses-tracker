@@ -19,6 +19,39 @@ void main() {
     });
   });
 
+  group('expenseMoment', () {
+    final original = DateTime(2026, 12, 20, 18, 58, 33, 250);
+    final sameDay = DateTime(2026, 12, 20);
+    final dayBefore = DateTime(2026, 12, 19);
+    const sameTime = (hour: 18, minute: 58);
+
+    test('nothing changed: the exact moment', () {
+      expect(expenseMoment(sameDay, sameTime, original), original);
+      expect(expenseMoment(sameDay, null, original), original);
+    });
+
+    test('only the time changed', () {
+      expect(
+        expenseMoment(sameDay, (hour: 8, minute: 5), original),
+        DateTime(2026, 12, 20, 8, 5),
+      );
+    });
+
+    test('only the day changed: the time stays, seconds too', () {
+      expect(
+        expenseMoment(dayBefore, sameTime, original),
+        DateTime(2026, 12, 19, 18, 58, 33),
+      );
+    });
+
+    test('both changed', () {
+      expect(
+        expenseMoment(dayBefore, (hour: 0, minute: 0), original),
+        DateTime(2026, 12, 19),
+      );
+    });
+  });
+
   group('weekBounds', () {
     // 2026-09-23 is a Wednesday.
     final wednesday = DateTime(2026, 9, 23, 15);

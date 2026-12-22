@@ -1,3 +1,4 @@
+import 'package:expense_tracker/core/utils/date_utils.dart';
 import 'package:expense_tracker/core/utils/receipt_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -34,6 +35,8 @@ void main() {
     expect(reading.shop, 'Ayam Goreng Corner - Mid Valley');
     expect(reading.delivery, isTrue);
     expect(reading.date, isNull);
+    // The phone's own clock (`1:00`) is not when it was paid.
+    expect(reading.time, isNull);
   });
 
   test('a total label wins over a lower amount', () {
@@ -126,6 +129,109 @@ void main() {
     expect(dateOf('55100 Kuala Lumpur'), isNull);
   });
 
+  test('a time printed with the date', () {
+    ClockTime? timeOf(String text) => parseReceipt([line(text, 1)]).time;
+    expect(timeOf('24 Oct 2026, 13:05'), (hour: 13, minute: 5));
+    expect(timeOf('24/10/2026 14:50:38'), (hour: 14, minute: 50));
+    expect(timeOf('Oct 24, 2026 1:05 PM'), (hour: 13, minute: 5));
+    expect(timeOf('24 Oct 2026 12:05 a.m.'), (hour: 0, minute: 5));
+    expect(timeOf('24 Oct 2026 12:05pm'), (hour: 12, minute: 5));
+    expect(timeOf('24 Oct 2026 9:41 GMT+08:00'), (hour: 9, minute: 41));
+    expect(timeOf('24 Oct 2026'), isNull);
+    expect(timeOf('24 Oct 2026 25:10'), isNull);
+    expect(timeOf('24 Oct 2026 13:05 PM'), isNull);
+    // A delivery slot, not when it was ordered.
+    expect(timeOf('24 Oct 2026 11:55 AM -12:10 PM'), isNull);
+  });
+
+  test('a time beside the date or its own label', () {
+    expect(
+      parseReceipt([
+        line('9:41', 0),
+        line('24 Oct 2026', 3),
+        line('13:05', 3, left: 700),
+      ]).time,
+      (hour: 13, minute: 5),
+    );
+    expect(
+      parseReceipt([
+        line('9:41', 0),
+        line('Date', 3),
+        line('24 Oct 2026', 3, left: 700),
+        line('Time', 4),
+        line('1:05 PM', 4, left: 700),
+      ]).time,
+      (hour: 13, minute: 5),
+    );
+    expect(parseReceipt([line('Order Time: 13:05', 3)]).time, (
+      hour: 13,
+      minute: 5,
+    ));
+    expect(
+      parseReceipt([
+        line('9:41', 0),
+        line('Estimated delivery time', 3),
+        line('13:05', 3, left: 700),
+      ]).time,
+      isNull,
+    );
+  });
+
+  test('the order time, not a delivery time above it', () {
+    final order = [
+      line('Order Time', 6),
+      line('23 Oct 2026 13:05', 6, left: 700),
+    ];
+    for (final delivery in [
+      [line('Estimated Delivery: 24 Oct 2026 18:30', 2)],
+      [line('Estimated arrival', 2), line('24 Oct 2026 18:30', 2, left: 700)],
+    ]) {
+      final reading = parseReceipt([...delivery, ...order]);
+      expect(reading.date, DateTime(2026, 10, 23));
+      expect(reading.time, (hour: 13, minute: 5));
+
+      // Alone it still gives the day, as before, but not the time.
+      final alone = parseReceipt(delivery);
+      expect(alone.date, DateTime(2026, 10, 24));
+      expect(alone.time, isNull);
+    }
+    expect(parseReceipt([line('Time of delivery 18:30', 2)]).time, isNull);
+  });
+
+  group('readingMoment', () {
+    final now = DateTime(2026, 10, 24, 14, 30);
+    ReceiptReading read(DateTime? date, ClockTime? time) => (
+      amountMinor: 100,
+      shop: null,
+      date: date,
+      time: time,
+      delivery: false,
+      labels: const {},
+    );
+    const early = (hour: 13, minute: 5);
+    const late = (hour: 20, minute: 15);
+
+    test('a past day keeps its time, however late', () {
+      final when = readingMoment(read(DateTime(2026, 10, 23), late), now);
+      expect(when, (date: DateTime(2026, 10, 23), time: late));
+    });
+
+    test('no date is today, with an earlier time kept', () {
+      final when = readingMoment(read(null, early), now);
+      expect(when, (date: DateTime(2026, 10, 24), time: early));
+    });
+
+    test('a time still to come today is dropped', () {
+      final when = readingMoment(read(DateTime(2026, 10, 24), late), now);
+      expect(when, (date: DateTime(2026, 10, 24), time: null));
+    });
+
+    test('a future date is today, without its time', () {
+      final when = readingMoment(read(DateTime(2026, 10, 25), early), now);
+      expect(when, (date: DateTime(2026, 10, 24), time: null));
+    });
+  });
+
   test('nothing useful in the picture', () {
     final reading = parseReceipt([line('Hello', 1), line('-RM3.00', 2)]);
     expect(reading.amountMinor, isNull);
@@ -163,6 +269,7 @@ void main() {
     ]);
     expect(reading.amountMinor, 3610);
     expect(reading.date, DateTime(2026, 10, 26));
+    expect(reading.time, (hour: 13, minute: 55));
     expect(reading.delivery, isTrue);
     expect(reading.shop, 'KEDAI IVIAKAN - IVI JALAN CUNTUH');
   });
@@ -196,6 +303,7 @@ void main() {
     expect(reading.amountMinor, 1);
     expect(reading.shop, 'ALI BIN AHMAD');
     expect(reading.date, DateTime(2026, 10, 26));
+    expect(reading.time, (hour: 13, minute: 56));
     expect(reading.delivery, isFalse);
   });
 
@@ -237,6 +345,7 @@ void main() {
     expect(reading.amountMinor, 1100);
     expect(reading.shop, 'CHIN CHIEH HUI');
     expect(reading.date, DateTime(2026, 11, 9));
+    expect(reading.time, (hour: 11, minute: 58));
   });
 
   test('an e-wallet payment: the big amount with its minus, the merchant', () {
@@ -271,6 +380,7 @@ void main() {
     expect(reading.amountMinor, 3186);
     expect(reading.shop, 'ONLINE MART');
     expect(reading.date, DateTime(2026, 11, 6));
+    expect(reading.time, (hour: 14, minute: 50));
     expect(reading.delivery, isFalse);
   });
 
@@ -300,6 +410,7 @@ void main() {
       at('14: 48', 2637, 2711, 544),
     ]);
     expect(reading.amountMinor, 2034);
+    expect(reading.time, isNull);
     expect(reading.shop, 'Kedai Ayam - Puchong');
     expect(reading.labels, isNot(contains('kedai ayam puchong')));
   });
